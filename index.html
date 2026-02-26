@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AlgoVision Pro - DSA Visualizer</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        * {
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+        .dark { background-color: #111827; color: white; }
+        .pointer-arrow { filter: drop-shadow(0 4px 3px rgb(0 0 0 / 0.07)); }
+        @keyframes bounce-slow { 0%,100%{transform:translateY(-5px)} 50%{transform:translateY(0)} }
+        .animate-bounce-slow { animation: bounce-slow 1.5s infinite; }
+    </style>
+</head>
+<body class="bg-gray-50">
+    <div id="root">Loading...</div>
+
+    <!-- Load React and Babel in correct order -->
+    <script src="https://cdn.jsdelivr.net/npm/react@18.2.0/umd/react.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/react-dom@18.2.0/umd/react-dom.development.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@babel/standalone@7.23.5/babel.min.js"></script>
+
+    <script type="text/babel">
+        // -------------------- CONSTANTS --------------------
+        const AlgorithmType = {
+            LINEAR_SEARCH: 'linear-search',
+            BINARY_SEARCH: 'binary-search',
+            BRUTE_FORCE: 'brute-force',
+            TWO_POINTER: 'two-pointer',
+            DUTCH_FLAG: 'dutch-national-flag'
+        };
+
+        // -------------------- SIMPLE STATE MANAGEMENT --------------------
+        const AppState = {
+            algorithm: AlgorithmType.LINEAR_SEARCH,
+            array: [5, 2, 8, 12, 3, 7, 1, 9, 4, 6],
+            steps: [],
+            currentStepIndex: 0,
+            isPlaying: false,
+            speed: 1,
+            targetValue: 7,
+            isDark: false,
+            
+            listeners: [],
+            
+            subscribe(listener) {
+                this.listeners.push(listener);
+                return () => {
+                    this.listeners = this.listeners.filter(l => l !== listener);
+                };
+            },
+            
+            notify() {
+                this.listeners.forEach(listener => listener());
+            },
+            
+            setAlgorithm(algorithm) { 
+                this.algorithm = algorithm; 
+                this.currentStepIndex = 0;
+                this.generateSteps();
+                this.notify();
+            },
+            
+            setArray(array) { 
+                this.array = array; 
+                this.currentStepIndex = 0;
+                this.generateSteps();
+                this.notify();
+            },
+            
+            setSteps(steps) { 
+                this.steps = steps; 
+                this.currentStepIndex = 0;
+                this.notify();
+            },
+            
+            setCurrentStepIndex(index) { 
+                this.currentStepIndex = index; 
+                this.notify();
+            },
+            
+            setIsPlaying(playing) { 
+                this.isPlaying = playing; 
+                this.notify();
+            },
+            
+            setSpeed(speed) { 
+                this.speed = speed; 
+                this.notify();
+            },
+            
+            setTargetValue(value) { 
+                this.targetValue = value; 
+                this.currentStepIndex = 0;
+                this.generateSteps();
+                this.notify();
+            },
+            
+            setIsDark(dark) { 
+                this.isDark = dark; 
+                if (dark) document.body.classList.add('dark');
+                else document.body.classList.remove('dark');
+                this.notify();
+            },
+            
+            nextStep() {
+                if (this.currentStepIndex < this.steps.length - 1) {
+                    this.currentStepIndex++;
+                    if (this.currentStepIndex >= this.steps.length - 1) this.isPlaying = false;
+                    this.notify();
+                }
+            },
+            
+            prevStep() {
+                if (this.currentStepIndex > 0) {
+                    this.currentStepIndex--;
+                    this.notify();
+                }
+            },
+            
+            reset() {
+                this.currentStepIndex = 0;
+                this.isPlaying = false;
+                this.notify();
+            },
+            
+            generateSteps() {
+                let instance;
+                switch(this.algorithm) {
+                    case AlgorithmType.LINEAR_SEARCH:
+                        instance = new LinearSearch(this.array, this.targetValue);
+                        break;
+                    case AlgorithmType.BINARY_SEARCH:
+                        instance = new BinarySearch(this.array, this.targetValue);
+                        break;
+                    case AlgorithmType.BRUTE_FORCE:
+                        instance = new BruteForceSearch(this.array, this.targetValue);
+                        break;
+                    case AlgorithmType.TWO_POINTER:
+                        instance = new TwoPointer(this.array, this.targetValue);
+                        break;
+                    case AlgorithmType.DUTCH_FLAG:
+                        instance = new DutchNationalFlag(this.array);
+                        break;
+                    default: return;
+                }
+                this.steps = instance.generateSteps();
+                this.currentStepIndex = 0;
+                this.notify();
+            }
+        };
+
+        // -------------------- ALGORITHM BASE CLASS --------------------
+        class BaseAlgorithm {
+            constructor(array, target) {
+                this.array = [...array];
+                this.target = target;
+                this.steps = [];
+                this.comparisonsCount = 0;
+                this.swapsCount = 0;
+                this.iterations = 0;
+            }
+
+            addStep(array, pointers, comparisons = [], swaps = [], description, found) {
+                this.steps.push({
+                    array: [...array],
+                    pointers,
+                    comparisons,
+                    swaps,
+                    description,
+                    found,
+                    target: this.target,
+                    complexity: this.getComplexity(),
+                    stats: {
+                        comparisonsCount: this.comparisonsCount,
+                        swapsCount: this.swapsCount,
+                        iterations: this.iterations
+                    }
+                });
+            }
+
+            getComplexity() {
+                switch(this.constructor.name) {
+                    case 'LinearSearch': return { time: 'O(n)', space: 'O(1)' };
+                    case 'BinarySearch': return { time: 'O(log n)', space: 'O(1)' };
+                    case 'BruteForceSearch': return { time: 'O(n²)', space: 'O(1)' };
+                    case 'TwoPointer': return { time: 'O(n)', space: 'O(1)' };
+                    case 'DutchNationalFlag': return { time: 'O(n)', space: 'O(1)' };
+                    default: return { time: 'O(n)', space: 'O(1)' };
+                }
+            }
+        }
+
+        // -------------------- ALGORITHMS --------------------
+        class LinearSearch extends BaseAlgorithm {
+            generateSteps() {
+                this.steps = [];
+                const arr = [...this.array];
+                const target = this.target;
+                this.addStep(arr, { i: 0 }, [], [], `Starting linear search for value ${target}`);
+                for (let i = 0; i < arr.length; i++) {
+                    this.iterations++;
+                    this.comparisonsCount++;
+                    this.addStep(arr, { i }, [[i, -1]], [], `Comparing element at index ${i} (value: ${arr[i]}) with target ${target}`);
+                    if (arr[i] === target) {
+                        this.addStep(arr, { i }, [], [], `✅ Found target ${target} at index ${i}!`, true);
+                        break;
+                    } else if (i < arr.length - 1) {
+                        this.addStep(arr, { i: i + 1 }, [], [], `Value ${arr[i]} ≠ ${target}, moving to next index`);
+                    }
+                }
+                if (!this.steps[this.steps.length - 1]?.found) {
+                    this.addStep(arr, { i: -1 }, [], [], `❌ Target ${target} not found in array`);
+                }
+                return this.steps;
+            }
+        }
+
+        class BinarySearch extends BaseAlgorithm {
+            generateSteps() {
+                this.steps = [];
+                let arr = [...this.array].sort((a, b) => a - b);
+                const target = this.target;
+                let low = 0;
+                let high = arr.length - 1;
+                this.addStep(arr, { low, mid: Math.floor((low + high) / 2), high }, [], [], 
+                    `Starting binary search for ${target} in sorted array`);
+                while (low <= high) {
+                    this.iterations++;
+                    const mid = Math.floor((low + high) / 2);
+                    this.addStep(arr, { low, mid, high }, [[mid, -1]], [], 
+                        `Calculating mid: (${low} + ${high}) / 2 = ${mid}`);
+                    this.comparisonsCount++;
+                    if (arr[mid] === target) {
+                        this.addStep(arr, { low, mid, high }, [], [], 
+                            `✅ Found target ${target} at index ${mid}!`, true);
+                        break;
+                    } else if (arr[mid] < target) {
+                        this.addStep(arr, { low: mid + 1, mid: Math.floor((mid + 1 + high) / 2), high }, [], [], 
+                            `${arr[mid]} < ${target}, searching right half`);
+                        low = mid + 1;
+                    } else {
+                        this.addStep(arr, { low, mid: Math.floor((low + mid - 1) / 2), high: mid - 1 }, [], [], 
+                            `${arr[mid]} > ${target}, searching left half`);
+                        high = mid - 1;
+                    }
+                }
+                if (low > high) {
+                    this.addStep(arr, { low, mid: -1, high }, [], [], 
+                        `❌ Target ${target} not found in array`);
+                }
+                return this.steps;
+            }
+        }
+
+        class BruteForceSearch extends BaseAlgorithm {
+            generateSteps() {
+                this.steps = [];
+                const arr = [...this.array];
+                const target = this.target;
+                this.addStep(arr, { i: 0, j: 1 }, [], [], `Finding two numbers that sum to ${target}`);
+                for (let i = 0; i < arr.length; i++) {
+                    for (let j = i + 1; j < arr.length; j++) {
+                        this.iterations++;
+                        this.comparisonsCount++;
+                        this.addStep(arr, { i, j }, [[i, j]], [], 
+                            `Checking if ${arr[i]} + ${arr[j]} = ${target}`);
+                        if (arr[i] + arr[j] === target) {
+                            this.addStep(arr, { i, j }, [], [], 
+                                `✅ Found pair! ${arr[i]} + ${arr[j]} = ${target}`, true);
+                            return this.steps;
+                        }
+                    }
+                }
+                this.addStep(arr, { i: -1, j: -1 }, [], [], 
+                    `❌ No pair found that sums to ${target}`);
+                return this.steps;
+            }
+        }
+
+        class TwoPointer extends BaseAlgorithm {
+            generateSteps() {
+                this.steps = [];
+                let arr = [...this.array].sort((a, b) => a - b);
+                const target = this.target;
+                let left = 0;
+                let right = arr.length - 1;
+                this.addStep(arr, { left, right }, [], [], 
+                    `Finding two numbers that sum to ${target} using two pointers`);
+                while (left < right) {
+                    this.iterations++;
+                    this.comparisonsCount++;
+                    const sum = arr[left] + arr[right];
+                    this.addStep(arr, { left, right }, [[left, right]], [], 
+                        `Current sum: ${arr[left]} + ${arr[right]} = ${sum}`);
+                    if (sum === target) {
+                        this.addStep(arr, { left, right }, [], [], 
+                            `✅ Found pair! ${arr[left]} + ${arr[right]} = ${target}`, true);
+                        break;
+                    } else if (sum < target) {
+                        this.addStep(arr, { left: left + 1, right }, [], [], 
+                            `${sum} < ${target}, moving left pointer forward`);
+                        left++;
+                    } else {
+                        this.addStep(arr, { left, right: right - 1 }, [], [], 
+                            `${sum} > ${target}, moving right pointer backward`);
+                        right--;
+                    }
+                }
+                if (left >= right) {
+                    this.addStep(arr, { left, right }, [], [], 
+                        `❌ No pair found that sums to ${target}`);
+                }
+                return this.steps;
+            }
+        }
+
+        class DutchNationalFlag extends BaseAlgorithm {
+            generateSteps() {
+                this.steps = [];
+                let arr = [...this.array];
+                let low = 0;
+                let mid = 0;
+                let high = arr.length - 1;
+                this.addStep(arr, { low, mid, high }, [], [], 
+                    "Starting Dutch National Flag algorithm (sort 0s, 1s, and 2s)");
+                while (mid <= high) {
+                    this.iterations++;
+                    if (arr[mid] === 0) {
+                        this.addStep(arr, { low, mid, high }, [], [[low, mid]], 
+                            `Case arr[${mid}] = 0: Swapping with arr[${low}]`);
+                        [arr[low], arr[mid]] = [arr[mid], arr[low]];
+                        this.swapsCount++;
+                        this.addStep(arr, { low: low + 1, mid: mid + 1, high }, [], [], 
+                            `Swapped: 0 moved to left zone. Incrementing low and mid`);
+                        low++;
+                        mid++;
+                    } else if (arr[mid] === 1) {
+                        this.addStep(arr, { low, mid, high }, [[mid, -1]], [], 
+                            `Case arr[${mid}] = 1: Correct position, moving mid forward`);
+                        mid++;
+                    } else {
+                        this.addStep(arr, { low, mid, high }, [], [[mid, high]], 
+                            `Case arr[${mid}] = 2: Swapping with arr[${high}]`);
+                        [arr[mid], arr[high]] = [arr[high], arr[mid]];
+                        this.swapsCount++;
+                        this.addStep(arr, { low, mid, high: high - 1 }, [], [], 
+                            `Swapped: 2 moved to right zone. Decrementing high`);
+                        high--;
+                    }
+                }
+                this.addStep(arr, { low, mid, high }, [], [], 
+                    "✅ Array sorted with 0s, 1s, and 2s!", true);
+                return this.steps;
+            }
+        }
+
+        // -------------------- COMPONENTS --------------------
+        const Header = () => {
+            const [state, setState] = React.useState(AppState);
+            
+            React.useEffect(() => {
+                const unsubscribe = AppState.subscribe(() => setState({...AppState}));
+                return unsubscribe;
+            }, []);
+
+            return (
+                <header className="bg-white dark:bg-gray-800 shadow-sm border-b border-gray-200 dark:border-gray-700">
+                    <div className="container mx-auto px-4 py-4">
+                        <div className="flex items-center justify-between">
+                            <div className="flex items-center gap-3">
+                                <div className="w-10 h-10 bg-gradient-to-br from-blue-500 to-purple-600 rounded-lg flex items-center justify-center">
+                                    <span className="text-white font-bold text-xl">AV</span>
+                                </div>
+                                <div>
+                                    <h1 className="text-2xl font-bold bg-gradient-to-r from-blue-600 to-purple-600 bg-clip-text text-transparent">
+                                        AlgoVision Pro
+                                    </h1>
+                                    <p className="text-sm text-gray-600 dark:text-gray-400">
+                                        Interactive DSA Visualizer
+                                    </p>
+                                </div>
+                            </div>
+                            <div className="flex items-center gap-4">
+                                <button
+                                    onClick={() => AppState.setIsDark(!state.isDark)}
+                                    className="p-2 text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-white rounded-lg hover:bg-gray-100 dark:hover:bg-gray-700"
+                                >
+                                    {state.isDark ? '☀️' : '🌙'}
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                </header>
+            );
+        };
+
+        const ControlPanel = () => {
+            const [state, setState] = React.useState(AppState);
+            const [arrayInput, setArrayInput] = React.useState(state.array.join(', '));
+            
+            React.useEffect(() => {
+                const unsubscribe = AppState.subscribe(() => setState({...AppState}));
+                return unsubscribe;
+            }, []);
+
+            const algorithms = [
+                { value: AlgorithmType.LINEAR_SEARCH, label: 'Linear Search', icon: '🎯' },
+                { value: AlgorithmType.BINARY_SEARCH, label: 'Binary Search', icon: '⚡' },
+                { value: AlgorithmType.BRUTE_FORCE, label: 'Brute Force (Two Sum)', icon: '🔄' },
+                { value: AlgorithmType.TWO_POINTER, label: 'Two Pointer', icon: '👆' },
+                { value: AlgorithmType.DUTCH_FLAG, label: 'Dutch National Flag', icon: '🏁' },
+            ];
+
+            const handleArrayChange = (e) => {
+                setArrayInput(e.target.value);
+                const newArray = e.target.value
+                    .split(',')
+                    .map(num => parseInt(num.trim()))
+                    .filter(num => !isNaN(num));
+                if (newArray.length > 0) {
+                    AppState.setArray(newArray);
+                }
+            };
+
+            const generateRandomArray = () => {
+                const length = Math.floor(Math.random() * 8) + 5;
+                const newArray = Array.from({ length }, () => 
+                    state.algorithm === AlgorithmType.DUTCH_FLAG 
+                        ? Math.floor(Math.random() * 3)
+                        : Math.floor(Math.random() * 15) + 1
+                );
+                AppState.setArray(newArray);
+                setArrayInput(newArray.join(', '));
+            };
+
+            return (
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                    <h2 className="text-xl font-semibold mb-6 dark:text-white">Controls</h2>
+
+                    <div className="space-y-2 mb-6">
+                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Algorithm</label>
+                        <div className="grid grid-cols-1 gap-2">
+                            {algorithms.map((algo) => (
+                                <button
+                                    key={algo.value}
+                                    onClick={() => AppState.setAlgorithm(algo.value)}
+                                    className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-all ${
+                                        state.algorithm === algo.value
+                                            ? 'bg-blue-500 text-white shadow-lg scale-105'
+                                            : 'bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-200 dark:hover:bg-gray-600'
+                                    }`}
+                                >
+                                    <span>{algo.icon}</span>
+                                    {algo.label}
+                                </button>
+                            ))}
+                        </div>
+                    </div>
+
+                    <div className="space-y-2 mb-6">
+                        <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Array</label>
+                        <div className="flex gap-2">
+                            <input
+                                type="text"
+                                value={arrayInput}
+                                onChange={handleArrayChange}
+                                className="flex-1 px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700 text-gray-900 dark:text-gray-100"
+                                placeholder="e.g., 5, 2, 8, 12, 3"
+                            />
+                            <button
+                                onClick={generateRandomArray}
+                                className="p-2 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-600"
+                                title="Generate Random Array"
+                            >
+                                <span>🎲</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    {(state.algorithm === AlgorithmType.LINEAR_SEARCH || 
+                      state.algorithm === AlgorithmType.BINARY_SEARCH || 
+                      state.algorithm === AlgorithmType.BRUTE_FORCE || 
+                      state.algorithm === AlgorithmType.TWO_POINTER) && (
+                        <div className="space-y-2 mb-6">
+                            <label className="text-sm font-medium text-gray-700 dark:text-gray-300">Target</label>
+                            <input
+                                type="number"
+                                value={state.targetValue}
+                                onChange={(e) => AppState.setTargetValue(parseInt(e.target.value))}
+                                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-700"
+                            />
+                        </div>
+                    )}
+
+                    <div className="space-y-4 mb-6">
+                        <div className="flex justify-center gap-2">
+                            <button onClick={() => AppState.prevStep()} className="p-3 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200">⏮️</button>
+                            <button onClick={() => AppState.setIsPlaying(!state.isPlaying)} className={`p-3 rounded-lg ${state.isPlaying ? 'bg-red-500' : 'bg-green-500'} text-white`}>
+                                {state.isPlaying ? '⏸️' : '▶️'}
+                            </button>
+                            <button onClick={() => AppState.nextStep()} className="p-3 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200">⏭️</button>
+                            <button onClick={() => AppState.reset()} className="p-3 bg-gray-100 dark:bg-gray-700 rounded-lg hover:bg-gray-200">🔄</button>
+                        </div>
+
+                        <div className="space-y-2">
+                            <div className="flex justify-between">
+                                <label className="text-sm text-gray-700 dark:text-gray-300">Speed</label>
+                                <span className="text-sm text-gray-600">{state.speed}x</span>
+                            </div>
+                            <input type="range" min="0.5" max="3" step="0.5" value={state.speed} 
+                                onChange={(e) => AppState.setSpeed(parseFloat(e.target.value))} className="w-full" />
+                        </div>
+                    </div>
+
+                    <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <p className="text-sm text-gray-500">Size</p>
+                                <p className="text-lg font-semibold dark:text-white">{state.array.length}</p>
+                            </div>
+                            <div>
+                                <p className="text-sm text-gray-500">Range</p>
+                                <p className="text-lg font-semibold dark:text-white">
+                                    {Math.min(...state.array)} - {Math.max(...state.array)}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const VisualizationArea = () => {
+            const [state, setState] = React.useState(AppState);
+            
+            React.useEffect(() => {
+                const unsubscribe = AppState.subscribe(() => setState({...AppState}));
+                return unsubscribe;
+            }, []);
+
+            const currentStep = state.steps[state.currentStepIndex];
+
+            if (!currentStep) {
+                return (
+                    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 h-[500px] flex items-center justify-center">
+                        <p className="text-gray-500 dark:text-gray-400">Select an algorithm to begin</p>
+                    </div>
+                );
+            }
+
+            const getBarColor = (index) => {
+                const { pointers, comparisons, swaps, found } = currentStep;
+                if (found && (pointers.i === index || pointers.mid === index)) return 'bg-green-500';
+                if (swaps?.some(([i, j]) => i === index || j === index)) return 'bg-purple-500';
+                if (comparisons?.some(([i, j]) => i === index || j === index)) return 'bg-orange-500';
+                if (Object.values(pointers).includes(index)) return 'bg-yellow-500';
+                return 'bg-blue-500';
+            };
+
+            const getPointerLabel = (name) => {
+                const labels = { i: 'i', j: 'j', low: 'L', mid: 'M', high: 'H', left: 'L', right: 'R' };
+                return labels[name] || name;
+            };
+
+            return (
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                    <h2 className="text-xl font-semibold mb-6 dark:text-white">Visualization</h2>
+                    
+                    <div className="relative h-[400px] flex items-end justify-center gap-3">
+                        {currentStep.array.map((value, index) => {
+                            const maxHeight = 250;
+                            const height = Math.max(30, (value / 15) * maxHeight);
+                            const color = getBarColor(index);
+                            const isPointer = Object.values(currentStep.pointers).includes(index);
+                            
+                            return (
+                                <div key={index} className="relative flex flex-col items-center">
+                                    <div className={`w-12 rounded-t-lg ${color} transition-all duration-300 shadow-lg`} style={{ height: `${height}px` }}>
+                                        {isPointer && (
+                                            <div className="absolute -top-6 left-1/2 transform -translate-x-1/2 animate-bounce-slow">
+                                                <span className="text-xl text-yellow-600 dark:text-yellow-400">▼</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <span className="mt-2 text-sm font-medium text-gray-700 dark:text-gray-300">{value}</span>
+                                    <span className="text-xs text-gray-500 dark:text-gray-400">[{index}]</span>
+                                </div>
+                            );
+                        })}
+
+                        {Object.entries(currentStep.pointers).map(([name, position]) => (
+                            position !== undefined && position >= 0 && (
+                                <div key={name} className="absolute top-0 pointer-events-none" 
+                                    style={{ left: `calc(${position * 60 + 30}px)` }}>
+                                    <div className="relative flex flex-col items-center">
+                                        <div className="text-sm font-bold px-2 py-1 bg-yellow-500 text-white rounded-lg shadow-lg">
+                                            {getPointerLabel(name)}
+                                        </div>
+                                    </div>
+                                </div>
+                            )
+                        ))}
+                    </div>
+
+                    {currentStep.pointers.low !== undefined && currentStep.pointers.high !== undefined && (
+                        <div className="mt-8 flex justify-between text-sm">
+                            <div className="px-4 py-2 bg-red-100 dark:bg-red-900/30 rounded-l-lg border border-red-300">0s Zone</div>
+                            <div className="px-4 py-2 bg-gray-100 dark:bg-gray-700 flex-1 text-center border-t border-b border-gray-300">1s Zone</div>
+                            <div className="px-4 py-2 bg-blue-100 dark:bg-blue-900/30 rounded-r-lg border border-blue-300">2s Zone</div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        const InfoPanel = () => {
+            const [state, setState] = React.useState(AppState);
+            const [showCode, setShowCode] = React.useState(true);
+            
+            React.useEffect(() => {
+                const unsubscribe = AppState.subscribe(() => setState({...AppState}));
+                return unsubscribe;
+            }, []);
+
+            const currentStep = state.steps[state.currentStepIndex];
+
+            if (!currentStep) {
+                return (
+                    <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6">
+                        <p className="text-gray-500 dark:text-gray-400">No algorithm running</p>
+                    </div>
+                );
+            }
+
+            const getPseudocode = () => {
+                switch(state.algorithm) {
+                    case AlgorithmType.LINEAR_SEARCH:
+                        return `procedure linearSearch(array, target)\n    for i = 0 to array.length-1\n        if array[i] == target\n            return i\n    return -1`;
+                    case AlgorithmType.BINARY_SEARCH:
+                        return `procedure binarySearch(array, target)\n    low = 0\n    high = array.length-1\n    while low <= high\n        mid = (low+high)/2\n        if array[mid] == target\n            return mid\n        else if array[mid] < target\n            low = mid+1\n        else\n            high = mid-1\n    return -1`;
+                    case AlgorithmType.BRUTE_FORCE:
+                        return `procedure twoSum(array, target)\n    for i = 0 to array.length-1\n        for j = i+1 to array.length-1\n            if array[i]+array[j] == target\n                return [i,j]\n    return []`;
+                    case AlgorithmType.TWO_POINTER:
+                        return `procedure twoPointer(array, target)\n    left = 0\n    right = array.length-1\n    while left < right\n        sum = array[left]+array[right]\n        if sum == target\n            return [left,right]\n        else if sum < target\n            left++\n        else\n            right--\n    return []`;
+                    case AlgorithmType.DUTCH_FLAG:
+                        return `procedure dutchFlag(array)\n    low = 0\n    mid = 0\n    high = array.length-1\n    while mid <= high\n        if array[mid] == 0\n            swap(array[low], array[mid])\n            low++, mid++\n        else if array[mid] == 1\n            mid++\n        else\n            swap(array[mid], array[high])\n            high--`;
+                    default: return '';
+                }
+            };
+
+            return (
+                <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg p-6 space-y-6">
+                    <div className="flex items-center justify-between">
+                        <h2 className="text-xl font-semibold dark:text-white">Information</h2>
+                        <button onClick={() => setShowCode(!showCode)} className="p-2 bg-gray-100 dark:bg-gray-700 rounded-lg">
+                            <span>{showCode ? '📊' : '📝'}</span>
+                        </button>
+                    </div>
+
+                    {showCode ? (
+                        <div>
+                            <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">📝 Pseudocode</h3>
+                            <pre className="bg-gray-900 text-gray-100 p-4 rounded-lg overflow-x-auto text-sm font-mono whitespace-pre-wrap">
+                                {getPseudocode()}
+                            </pre>
+                        </div>
+                    ) : (
+                        <div className="space-y-4">
+                            <div className="grid grid-cols-2 gap-4">
+                                <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
+                                    <div className="flex items-center gap-2 text-blue-500 mb-2"><span>⏱️</span>Time</div>
+                                    <p className="text-2xl font-bold dark:text-white">{currentStep.complexity.time}</p>
+                                </div>
+                                <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
+                                    <div className="flex items-center gap-2 text-green-500 mb-2"><span>💾</span>Space</div>
+                                    <p className="text-2xl font-bold dark:text-white">{currentStep.complexity.space}</p>
+                                </div>
+                            </div>
+
+                            <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
+                                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-3">📊 Statistics</h3>
+                                <div className="space-y-3">
+                                    {['comparisonsCount', 'swapsCount', 'iterations'].map((stat, i) => {
+                                        const colors = ['bg-blue-500', 'bg-purple-500', 'bg-green-500'];
+                                        const labels = ['Comparisons', 'Swaps', 'Iterations'];
+                                        return (
+                                            <div key={stat}>
+                                                <div className="flex justify-between text-sm mb-1">
+                                                    <span className="text-gray-600 dark:text-gray-400">{labels[i]}</span>
+                                                    <span className="font-medium dark:text-white">{currentStep.stats[stat]}</span>
+                                                </div>
+                                                <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-2">
+                                                    <div className={`${colors[i]} h-2 rounded-full`} 
+                                                        style={{ width: `${Math.min(100, (currentStep.stats[stat] / 20) * 100)}%` }} />
+                                                </div>
+                                            </div>
+                                        );
+                                    })}
+                                </div>
+                            </div>
+
+                            <div className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">
+                                <h3 className="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">ℹ️ Current Step</h3>
+                                <p className="text-sm dark:text-gray-300 mb-3">{currentStep.description}</p>
+                                <div className="flex justify-between text-xs text-gray-500">
+                                    <span>Step {state.currentStepIndex + 1} of {state.steps.length}</span>
+                                    <span>{Math.round(((state.currentStepIndex + 1) / state.steps.length) * 100)}%</span>
+                                </div>
+                                <div className="w-full bg-gray-200 dark:bg-gray-700 rounded-full h-1 mt-2">
+                                    <div className="bg-blue-500 h-1 rounded-full" 
+                                        style={{ width: `${((state.currentStepIndex + 1) / state.steps.length) * 100}%` }} />
+                                </div>
+                            </div>
+                        </div>
+                    )}
+                </div>
+            );
+        };
+
+        // -------------------- MAIN APP --------------------
+        const App = () => {
+            React.useEffect(() => {
+                // Generate initial steps
+                AppState.generateSteps();
+                
+                // Animation loop
+                let interval;
+                const checkPlayback = () => {
+                    if (AppState.isPlaying) {
+                        interval = setInterval(() => {
+                            AppState.nextStep();
+                        }, 1000 / AppState.speed);
+                    }
+                    return () => clearInterval(interval);
+                };
+                
+                const unsubscribe = AppState.subscribe(() => {
+                    clearInterval(interval);
+                    if (AppState.isPlaying) {
+                        interval = setInterval(() => {
+                            AppState.nextStep();
+                        }, 1000 / AppState.speed);
+                    }
+                });
+                
+                return () => {
+                    clearInterval(interval);
+                    unsubscribe();
+                };
+            }, []);
+
+            return (
+                <div className="min-h-screen bg-gray-50 dark:bg-gray-900 transition-colors">
+                    <Header />
+                    <main className="container mx-auto px-4 py-6">
+                        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                            <div className="lg:col-span-3"><ControlPanel /></div>
+                            <div className="lg:col-span-6"><VisualizationArea /></div>
+                            <div className="lg:col-span-3"><InfoPanel /></div>
+                        </div>
+                    </main>
+                </div>
+            );
+        };
+
+        // Render the app
+        const root = document.getElementById('root');
+        ReactDOM.render(<App />, root);
+    </script>
+</body>
+</html>
